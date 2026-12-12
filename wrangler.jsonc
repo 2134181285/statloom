@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "statloom-ai-2134181285",
+  "main": "proxy/worker.js",
+  "compatibility_date": "2026-03-10",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": false},
+  "durable_objects": {
+    "bindings": [{"name":"QUOTA","class_name":"Quota"}]
+  },
+  "migrations": [{"tag":"v1","new_sqlite_classes":["Quota"]}]
+}

@@ -7,3 +7,9 @@ delivery/
 __pycache__/
 .DS_Store
 .venv/
+.wrangler/
+.dev.vars*
+*.secret
+*.protected
+/tools/Statloom.pyw
+/tools/access.cjs

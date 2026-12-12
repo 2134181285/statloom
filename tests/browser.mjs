@@ -71,12 +71,13 @@ try {
       json: { choices: [{ message: { content: "模拟响应成功" } }] },
     });
   });
+  await click("自定义接口");
   const fields = page.locator(".dialog input");
   await fields.nth(0).fill("https://example.org/v1/chat/completions");
   await fields.nth(1).fill("mock");
   await page.locator("textarea").fill("请解释");
   await click("发送问题");
-  await page.getByText("模拟响应成功").waitFor();
+  await page.getByText("模拟响应成功", { exact: true }).waitFor();
   await click("关闭");
   await click("导入数据");
   const book = XLSX.utils.book_new();
@@ -85,14 +86,12 @@ try {
   matrix[2][3] = "错";
   for (let name of ["表一", "表二"])
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(matrix), name);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "sample.xlsx",
-      mimeType:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      buffer: XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "sample.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: XLSX.write(book, { type: "buffer", bookType: "xlsx" }),
+  });
   await click("表二");
   await page.getByText(/1 个缺失值和 1 个/).waitFor();
   await click("解释性回归");
