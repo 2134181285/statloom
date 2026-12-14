@@ -1010,3 +1010,220 @@ pre {
     top: -18px;
   }
 }
+.smartStart,
+.cloudChoice,
+.cloudChoice label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.smartStart {
+  padding: 18px 22px;
+  justify-content: space-between;
+  background: linear-gradient(115deg, #fff 20%, #eeecff);
+  border-color: #dcd9fa;
+}
+.smartStart h3 svg,
+.cloudChoice button,
+.smartBlock summary {
+  color: var(--p);
+}
+.smartStart p {
+  margin: 4px 0;
+}
+.cloudChoice label {
+  gap: 6px;
+  cursor: pointer;
+}
+.cloudChoice input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--p);
+  margin: 0;
+}
+.smartStart > div {
+  flex: 1 1 360px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.smartStart > .primary {
+  height: 42px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+.smartReport,
+.smartBlock,
+.smartPlots,
+.smartIndex {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.smartBlock,
+.smartIndex {
+  gap: 12px;
+}
+.smartBlock > *,
+.smartPlots > * {
+  min-width: 0;
+}
+.smartBlock .row {
+  flex-wrap: wrap;
+}
+.smartBlock pre {
+  white-space: pre-wrap;
+}
+.smartBlock .metrics {
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 8px;
+}
+.smartBlock .metrics b {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+.smartGrid {
+  overflow: auto;
+  max-height: 385px;
+}
+.smartGrid td,
+.smartGrid th {
+  padding: 9px 12px;
+  max-width: none;
+}
+.smartGrid th {
+  position: sticky;
+  top: 0;
+}
+.smartReport img {
+  display: block;
+  max-width: 100%;
+  margin: auto;
+  height: auto;
+}
+.smartLead {
+  background: linear-gradient(160deg, #f4f3ff 0%, white 66%);
+  border-color: #dcd9fa;
+  gap: 4px;
+}
+.smartLead h2 {
+  margin: 5px 0 12px;
+}
+.smartIndex {
+  grid-template-columns: 110px 1fr minmax(180px, auto) auto;
+  border-top: 1px solid var(--line);
+  padding: 8px 0 4px;
+  align-items: center;
+}
+.smartIndex span {
+  color: #575e75;
+}
+.smartIndex strong,
+.smartIndex button {
+  color: var(--p);
+  font-weight: 600;
+}
+.smartPlots {
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+}
+.smartBlock .chart {
+  padding: 10px 0 0;
+  border: 0;
+  box-shadow: none;
+}
+.finding {
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: #f2f6fc;
+  line-height: 1.85;
+  color: #374561;
+}
+@media (max-width: 680px) {
+  .smartLead h2 {
+    font-size: 17px;
+  }
+  .smartStart {
+    padding: 15px;
+  }
+  .smartStart > .primary {
+    width: 100%;
+  }
+  .smartBlock {
+    padding: 15px;
+  }
+  .smartIndex {
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .smartIndex span {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .smartIndex button {
+    justify-self: end;
+  }
+  .smartBlock .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .heading .actions:has(button:nth-child(3)) {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+}
+@media print {
+  .smartReport button,
+  .noExport,
+  .smartStart {
+    display: none !important;
+  }
+  .smartReport,
+  .smartBlock,
+  .smartPlots {
+    display: block;
+    break-inside: auto;
+  }
+  .smartGrid {
+    max-height: none;
+    overflow: visible;
+  }
+  .smartGrid table {
+    white-space: normal;
+    table-layout: fixed;
+  }
+  .smartGrid td,
+  .smartGrid th {
+    padding: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    position: static;
+  }
+  .smartReport .chart,
+  .smartReport tr,
+  .smartReport img,
+  .smartReport .metrics {
+    break-inside: avoid;
+  }
+  .smartBlock > * {
+    margin-bottom: 10px;
+  }
+  .smartBlock h2,
+  .smartBlock h3 {
+    break-after: avoid;
+  }
+  .smartReport .panel {
+    box-shadow: none;
+    border: none;
+    padding: 8px 0;
+  }
+  .runCard {
+    break-before: page;
+  }
+  .smartReport canvas {
+    max-width: 100%;
+    height: auto !important;
+  }
+}

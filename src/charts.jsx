@@ -60,7 +60,13 @@ export function Chart({ option, height = 220 }) {
       chart.dispose();
     };
   }, [option]);
-  return <div ref={el} style={{ height, width: "100%", minWidth: 0 }} />;
+  return (
+    <div
+      className="chartCanvas"
+      ref={el}
+      style={{ height, width: "100%", minWidth: 0 }}
+    />
+  );
 }
 const axis = {
   axisTick: { show: false },

@@ -1,4 +1,5 @@
 import Assistant, { blankApi } from "./Assistant.jsx";
+import { SmartStart, SmartReport, useSmart, exportReport } from "./Smart.jsx";
 import React, { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -63,7 +64,9 @@ const pages = [
   ],
 ];
 const example = () => dataset(demo(), "电商用户行为.csv", true);
-const getPage = (id) => pages.find((a) => a[0] === id);
+const getPage = (id) =>
+  id === "smart" ? ["smart", "智能分析报告"] : pages.find((a) => a[0] === id);
+const methodTitle = (id) => getPage(id)[1];
 function download(name, matrix) {
   const url = URL.createObjectURL(
     new Blob([csv(matrix)], { type: "text/csv;charset=utf-8" }),
@@ -74,13 +77,15 @@ function download(name, matrix) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function job(payload) {
+function job(payload, signal, progress) {
   return new Promise((ok, no) => {
     const url = URL.createObjectURL(
       new Blob([WORKER_JS], { type: "application/javascript" }),
     );
     const worker = new Worker(url);
+    const stop = () => finish("已停止");
     const finish = (e, v) => {
+      signal?.removeEventListener("abort", stop);
       clearTimeout(timer);
       worker.terminate();
       URL.revokeObjectURL(url);
@@ -88,9 +93,13 @@ function job(payload) {
     };
     const timer = setTimeout(
       () => finish("处理超时，请缩小数据量后重试。"),
-      45000,
+      payload.auto ? 120000 : 45000,
     );
-    worker.onmessage = (e) => finish(e.data.error, e.data.result);
+    signal?.addEventListener("abort", stop, { once: true });
+    worker.onmessage = (e) =>
+      e.data.progress
+        ? progress(e.data.progress)
+        : finish(e.data.error, e.data.result);
     worker.onerror = () => finish("计算异常，请检查数据或更换浏览器。");
     worker.postMessage(payload);
   });
@@ -689,7 +698,15 @@ function App() {
   const r = results[id],
     c = session[id] || defaults(d, id);
   const [, title, , desc] = getPage(id);
+  const smart = useSmart(d, api, job, go, methodTitle);
+  const reportPage = id === "smart";
+  const review = React.useCallback((config, result) => {
+    U((p) => ({ ...p, [config.id]: config }));
+    R((p) => ({ ...p, [config.id]: result }));
+    go(config.id);
+  }, []);
   function load(data) {
+    smart.cancel(true);
     active.current++;
     D(data);
     V((v) => v + 1);
@@ -699,6 +716,7 @@ function App() {
     U({});
   }
   function go(key) {
+    smart.enable(false);
     I(key);
     M("");
     if (innerWidth <= 850) L(false);
@@ -751,6 +769,19 @@ function App() {
         <nav>
           {pages.map(([key, label, Icon], i) => (
             <React.Fragment key={key}>
+              {i === 2 && (
+                <button
+                  className={reportPage ? "active" : ""}
+                  onClick={() =>
+                    smart.view.report || smart.view.progress
+                      ? go("smart")
+                      : smart.run()
+                  }
+                >
+                  <Sparkles />
+                  智能分析{smart.view.report && <Check />}
+                </button>
+              )}
               {[0, 2, 5].includes(i) && (
                 <small>
                   {{ 0: "工作空间", 2: "解释性分析", 5: "预测性分析" }[i]}
@@ -775,7 +806,7 @@ function App() {
           <div>
             <span>SL</span>
             <b>
-              个人工作空间<small>Statloom · v1.1</small>
+              个人工作空间<small>Statloom · v1.2</small>
             </b>
           </div>
         </div>
@@ -805,7 +836,13 @@ function App() {
           >
             <CircleHelp />
           </button>
-          <button className="ai" onClick={() => M("AI 助手")}>
+          <button
+            className="ai"
+            onClick={() => {
+              smart.enable(false);
+              M("AI 助手");
+            }}
+          >
             <Sparkles />
             AI 助手
           </button>
@@ -821,13 +858,19 @@ function App() {
               </div>
             </div>
             <div className="actions">
-              {r && (
+              {(r || (reportPage && smart.view.report)) && (
                 <button onClick={() => window.print()}>
                   <Printer />
                   打印报告
                 </button>
               )}
-              {(!desc || r) && (
+              {reportPage && smart.view.report && (
+                <button onClick={() => exportReport(d)}>
+                  <Download />
+                  导出报告
+                </button>
+              )}
+              {!reportPage && (!desc || r) && (
                 <button onClick={save}>
                   <Download />
                   {r ? "导出结果" : "导出数据"}
@@ -840,7 +883,27 @@ function App() {
             </div>
           </div>
           {desc && <p className="desc">{desc}</p>}
-          {desc ? (
+          {!desc && !reportPage && (
+            <SmartStart
+              smart={smart}
+              api={api}
+              settings={() => {
+                smart.enable(false);
+                M("AI 助手");
+              }}
+              open={() => go("smart")}
+            />
+          )}
+          {reportPage ? (
+            <SmartReport
+              d={d}
+              smart={smart}
+              api={api}
+              settings={() => M("AI 助手")}
+              title={methodTitle}
+              review={review}
+            />
+          ) : desc ? (
             <Analysis
               key={id + version}
               id={id}
@@ -881,11 +944,18 @@ function App() {
                 r={r}
                 api={api}
                 setApi={Api}
+                close={() => M("")}
+                smartSummary={reportPage ? smart.view.report?.summary : null}
               />
             ) : (
               <>
                 <p>
-                  当前数据只在浏览器内处理，刷新页面将恢复模拟数据。先在数据管理中检查字段，再进入左侧方法页选择变量，点击「运行分析」。
+                  导入数据后，点击「AI
+                  一键智能分析」。本地规则自动筛选字段，计算适用的方法并生成报告。点击「载入方法页」可替换对应页的设置，调整参数后重新运行。刷新页面将恢复模拟数据。
+                </p>
+                <p>
+                  可先在 AI 助手设置课堂访问码，回到概览勾选 DeepSeek
+                  解读。也可先免费生成本地报告，再预览摘要并选择是否发送。导出报告含字段名、图表和统计结果，分享前请检查敏感信息。
                 </p>
                 {pages.slice(2).map(([key, label, , desc]) => (
                   <p key={key}>
