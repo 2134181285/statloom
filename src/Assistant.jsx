@@ -5,15 +5,15 @@ export const online = location.origin === "https://2134181285.github.io";
 const proxy = "https://statloom-ai-2134181285.statloom.workers.dev/ask";
 export const blankApi = {
   mode: "course",
-  code: "",
   url: "",
   model: "",
   key: "",
 };
 const errors = {
-  access: "访问码不正确或已停用。请使用个人码或教师码，勿填写 DeepSeek 密钥。",
-  daily_limit: "今天的次数已用完，请在北京时间零点后重试。",
-  minute_limit: "一分钟内最多提问 3 次，请稍后再试。",
+  site_limit: "全站今天的 50 次已用完，北京时间零点重置。本地分析可继续使用。",
+  daily_limit:
+    "当前公网 IP 今天的 10 次已用完，北京时间零点重置。本地分析可继续使用。",
+  minute_limit: "当前公网 IP 每 60 秒最多使用 3 次，请稍后再试。",
   setup: "课程代理还没有完成配置。",
   balance: "DeepSeek 可用余额不足，请联系项目所有者。",
   provider_auth: "云端密钥验证失败，请项目所有者更新密钥。",
@@ -22,18 +22,11 @@ const errors = {
   quota: "用量服务暂不可用，请稍后再试。",
   busy: "模型繁忙，请稍后重试。",
   provider: "DeepSeek 暂未返回有效回答，请稍后再试。",
-  origin: "请从 Statloom 在线网站使用课程访问码。",
+  origin: "请在 Statloom 在线网站使用课堂版。",
 };
 export async function askModel(api, summary, q, context, signal, R = () => {}) {
   const custom = api.mode === "custom";
-  if (
-    !custom &&
-    (/^sk-/i.test(api.code.trim()) ||
-      !/^[a-zA-Z0-9_-]{20,80}$/.test(api.code.trim()))
-  ) {
-    throw Error(errors.access);
-  }
-
+  if (!custom && !online) throw Error(errors.origin);
   const url = new URL(custom ? api.url : proxy);
   if (
     url.protocol !== "https:" &&
@@ -44,7 +37,7 @@ export async function askModel(api, summary, q, context, signal, R = () => {}) {
   ) {
     throw Error("请使用 HTTPS 或本机调试服务。");
   }
-  const token = (custom ? api.key : api.code).trim();
+  const token = custom ? api.key.trim() : "";
   const payload = custom
     ? {
         model: api.model,
@@ -246,7 +239,7 @@ export default function Assistant({
           <>
             <p>
               仅使用可信、支持跨域的 Chat Completions
-              接口，勿在这里输入课堂访问码。
+              接口，临时密钥只会发往下方地址。
             </p>
             {[
               ["url", "完整接口地址", "https://…/v1/chat/completions"],
@@ -277,25 +270,13 @@ export default function Assistant({
         ) : (
           <>
             {online ? (
-              <label>
-                课堂访问码
-                <input
-                  type="password"
-                  disabled={busy}
-                  value={api.code}
-                  required
-                  autoComplete="off"
-                  maxLength={80}
-                  placeholder="输入个人码或教师码，无需 API Key"
-                  onChange={(e) => {
-                    clear();
-                    setApi({ ...api, code: e.target.value.trim() });
-                  }}
-                />
-              </label>
+              <p>
+                同一公网 IP 每天 10 次，每 60 秒最多 3 次。全站每天共 50
+                次，北京时间零点重置。问答与智能解读共享额度。
+              </p>
             ) : (
               <p>
-                课堂访问码仅供
+                课堂版仅供
                 <a
                   href="https://2134181285.github.io/statloom/"
                   rel="noreferrer"
@@ -308,17 +289,19 @@ export default function Assistant({
             )}
             <small className="limit">
               <ShieldCheck size={16} />
-              DeepSeek Flash · 每分钟 3 次 ·{" "}
+              DeepSeek Flash ·{" "}
               {remaining === null
-                ? "每天 20 次"
-                : "今天剩 " + remaining + " 次"}
+                ? "本地分析不限次数"
+                : "今日可用 " + remaining + " 次"}
             </small>
           </>
         )}
         {close &&
           !busy &&
           !history.length &&
-          (custom ? api.url && api.model : api.code) && (
+          custom &&
+          api.url &&
+          api.model && (
             <button type="button" className="ai" onClick={close}>
               完成设置，返回工作台
             </button>
@@ -380,7 +363,7 @@ export default function Assistant({
         />
         <small>
           发送时{custom ? "指定服务" : "云端代理和 DeepSeek"}
-          将收到问题、摘要和最近两轮对话，可能产生费用。请勿输入隐私信息。关闭窗口清除对话，刷新或清空设置可移除访问码。
+          将收到问题、摘要和最近两轮对话，可能产生费用。请勿输入隐私信息。关闭窗口清除对话。
         </small>
         <div className="actions">
           <button
@@ -401,7 +384,7 @@ export default function Assistant({
             disabled={busy}
             onClick={() => switchTo(api.mode)}
           >
-            清空设置
+            {custom ? "清空设置" : "清空对话"}
           </button>
         </div>
       </form>

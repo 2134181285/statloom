@@ -4,43 +4,29 @@ const endpoint = "https://api.deepseek.com/chat/completions";
 const headers = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type",
   "Access-Control-Max-Age": "600",
   "Cache-Control": "no-store",
   Vary: "Origin",
   "X-Content-Type-Options": "nosniff",
 };
 const reply = (status, value) => Response.json(value, { status, headers });
-export function takeSlot(last, now) {
-  const day = Math.floor((now + 8 * 3600_000) / 86400_000);
-  const count = last?.day === day ? last.count : 0;
-  const recent = (last?.recent || []).filter((t) => t > now - 60000);
-  if (count >= 20) return { error: "daily_limit", remaining: 0 };
-  if (recent.length >= 3)
-    return { error: "minute_limit", remaining: 20 - count };
-  return {
-    next: { day, count: count + 1, recent: [...recent, now] },
-    remaining: 19 - count,
-  };
-}
-const hash = async (s) =>
-  new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)),
-  );
-function same(a, b) {
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
-async function roleFor(auth, env) {
-  const match = /^Bearer ([A-Za-z0-9_-]{20,80})$/.exec(auth || "");
-  if (!match) return null;
-  const [code, owner, teacher] = await Promise.all(
-    [match[1], env.OWNER_CODE || "", env.TEACHER_CODE || ""].map(hash),
-  );
-  const ok = same(code, owner),
-    guest = same(code, teacher);
-  return ok ? "owner" : guest ? "teacher" : null;
+const dayMs = 86400000;
+const zone = 8 * 3600000;
+export function takeSlot(last = [], now, id, check = false) {
+  const midnight = Math.floor((now + zone) / dayMs) * dayMs - zone;
+  // Keep the trailing minute across midnight, but only count today's requests toward daily caps.
+  const entries = last.filter((e) => e.at >= midnight || e.at > now - 60000);
+  const today = entries.filter((e) => e.at >= midnight);
+  const siteLeft = 50 - today.length;
+  const ipLeft = 10 - today.filter((e) => e.id === id).length;
+  const remaining = Math.min(ipLeft, siteLeft);
+  if (siteLeft <= 0) return { error: "site_limit", remaining: 0 };
+  if (ipLeft <= 0) return { error: "daily_limit", remaining: 0 };
+  if (entries.filter((e) => e.id === id && e.at > now - 60000).length >= 3)
+    return { error: "minute_limit", remaining };
+  if (check) return { ready: true, remaining };
+  return { next: [...entries, { id, at: now }], remaining: remaining - 1 };
 }
 async function parse(request) {
   if (
@@ -89,40 +75,48 @@ export async function handle(request, env, send = callProvider) {
   if (request.method === "OPTIONS")
     return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return reply(405, { error: "method" });
-  if (!env.DEEPSEEK_API_KEY || (!env.OWNER_CODE && !env.TEACHER_CODE))
-    return reply(503, { error: "setup" });
-  const role = await roleFor(request.headers.get("Authorization"), env);
-  if (!role) return reply(401, { error: "access" });
+  if (!env.DEEPSEEK_API_KEY) return reply(503, { error: "setup" });
+  const ip = request.headers.get("CF-Connecting-IP")?.trim();
+  if (!ip || ip.length > 45 || !/^[0-9a-f:.]+$/i.test(ip))
+    return reply(503, { error: "quota" });
   const input = await parse(request).catch(() => null);
-  if (input?.check === true) return reply(200, { ready: true });
+  const check = input?.check === true;
   const { question, summary, history = [] } = input || {};
   if (
-    typeof question !== "string" ||
-    !question.trim() ||
-    question.length > 800 ||
-    !summary ||
-    typeof summary !== "object" ||
-    Array.isArray(summary) ||
-    !Array.isArray(history) ||
-    history.length > 4 ||
-    history.some(
-      (m, i) =>
-        m?.role !== (i % 2 ? "assistant" : "user") ||
-        typeof m.content !== "string" ||
-        m.content.length > 1500,
-    ) ||
-    history.length % 2
+    !check &&
+    (typeof question !== "string" ||
+      !question.trim() ||
+      question.length > 800 ||
+      !summary ||
+      typeof summary !== "object" ||
+      Array.isArray(summary) ||
+      !Array.isArray(history) ||
+      history.length > 4 ||
+      history.some(
+        (m, i) =>
+          m?.role !== (i % 2 ? "assistant" : "user") ||
+          typeof m.content !== "string" ||
+          m.content.length > 1500,
+      ) ||
+      history.length % 2)
   )
     return reply(400, { error: "input" });
-  const summaryText = JSON.stringify(summary);
+  const summaryText = check ? "" : JSON.stringify(summary);
   if (summaryText.length > 6000) return reply(413, { error: "size" });
   let slot;
   try {
-    slot = await env.QUOTA.getByName(role).take();
+    slot = await env.QUOTA.getByName("public-v1").take(ip, check);
   } catch {
     return reply(503, { error: "quota" });
   }
   if (slot.error) return reply(429, slot);
+  if (check) return reply(200, slot);
+  if (
+    !Number.isInteger(slot.remaining) ||
+    slot.remaining < 0 ||
+    slot.remaining >= 10
+  )
+    return reply(503, { error: "quota" });
   const messages = [
     {
       role: "system",

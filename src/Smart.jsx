@@ -88,7 +88,7 @@ export function SmartStart({ smart, api, settings, open }) {
       </div>
     );
   const custom = api.mode === "custom";
-  const ready = custom ? api.model && api.url : online && api.code;
+  const ready = custom ? api.model && api.url : online;
   return (
     <div className="smartStart panel">
       <div>
@@ -110,16 +110,16 @@ export function SmartStart({ smart, api, settings, open }) {
               </label>
             ) : null}
             <button className="bare" onClick={settings}>
-              {ready
-                ? "AI 设置"
-                : custom
-                  ? "配置自定义接口"
-                  : "设置 DeepSeek 访问码"}
+              {ready ? "AI 设置" : "配置自定义接口"}
             </button>
             {smart.cloud && ready ? (
               <small>
                 将向 {custom ? api.url : "课堂代理和 DeepSeek"}{" "}
-                发送字段名及统计摘要一次，可能计费。可先取消勾选，在报告中预览。
+                发送一次字段名及统计摘要。
+                {custom
+                  ? "按服务商规则计费。"
+                  : "占用 1 次课堂额度，每个公网 IP 每日 10 次，全站每日 50 次。"}
+                可先取消勾选，在报告中预览。
               </small>
             ) : (
               <small>默认仅本地计算，免费</small>
@@ -349,7 +349,7 @@ function CategoryCounts({ d, field }) {
 export function SmartReport({ smart, d, api, settings, title, review }) {
   const { report, progress, error, answer, provider, remaining } = smart.view;
   const custom = api.mode === "custom";
-  const ready = custom ? api.url && api.model : online && api.code;
+  const ready = custom ? api.url && api.model : online;
   const providerName = custom ? "自定义模型" : "DeepSeek";
   return (
     <>
@@ -431,7 +431,7 @@ export function SmartReport({ smart, d, api, settings, title, review }) {
               <small>
                 AI 生成，请对照计算结果复核。
                 {remaining != null && (
-                  <span className="noExport">今日剩余 {remaining} 次</span>
+                  <span className="noExport">今日可用 {remaining} 次</span>
                 )}
               </small>
             </section>
@@ -463,9 +463,9 @@ export function SmartReport({ smart, d, api, settings, title, review }) {
                   {custom
                     ? "按服务商规则计费。"
                     : online
-                      ? "消耗课堂额度。"
-                      : "课堂访问码仅限在线版使用。"}
-                  {remaining != null && "今日剩余 " + remaining + " 次"}
+                      ? "每个公网 IP 每日 10 次，全站每日 50 次。"
+                      : "课堂版仅限在线使用。"}
+                  {remaining != null && "今日可用 " + remaining + " 次"}
                 </p>
                 <details>
                   <summary>预览发送内容</summary>

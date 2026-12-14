@@ -22,7 +22,6 @@ try {
     await p.locator(".dialog").waitFor({ state: "hidden" });
     await p.locator(".smartStart").waitFor();
   };
-  const code = "x".repeat(24);
   let count = 0;
   if (!process.argv[2])
     await p.route(url, (r) =>
@@ -36,7 +35,7 @@ try {
     async (route) => {
       const req = route.request(),
         body = req.postDataJSON();
-      assert.equal(req.headers().authorization, "Bearer " + code);
+      assert.equal(req.headers().authorization, undefined);
       assert.equal(body.summary.记录数, 360);
       assert.equal(body.summary.分析.length, 6);
       assert.ok(
@@ -48,10 +47,10 @@ try {
         status: count === 1 ? 429 : 200,
         json:
           count === 1
-            ? { error: "minute_limit", remaining: 19 }
+            ? { error: "site_limit", remaining: 0 }
             : {
                 answer: "模拟综合解读 <img src=x onerror=alert(1)>",
-                remaining: 18,
+                remaining: 9,
               },
       });
     },
@@ -69,11 +68,10 @@ try {
   await p.locator("#run-cluster button").click();
   assert.match(await p.locator(".metrics").innerText(), /0.37416/);
   await click("智能分析");
-  await click("配置 AI 助手");
-  await p.getByPlaceholder("输入个人码或教师码，无需 API Key").fill(code);
-  await click("关闭");
+  assert.equal(await p.locator('input[type="password"]').count(), 0);
   await click("使用 DeepSeek 解读");
   await p.getByRole("alert").waitFor();
+  assert.match(await p.getByRole("alert").innerText(), /全站今天的 50 次/);
   assert.equal(await p.locator(".runCard").count(), 6);
   await click("使用 DeepSeek 解读");
   await p.locator(".answer").waitFor();
@@ -83,7 +81,7 @@ try {
   const download = await pending;
   const html = fs.readFileSync(await download.path(), "utf8");
   assert.ok(
-    !html.includes(code) &&
+    !html.includes("Bearer ") &&
       !html.includes("<script") &&
       !html.includes("U1001"),
   );

@@ -100,20 +100,18 @@ test("宽表只发送限定的统计摘要，并通过真实课堂代理的输�
   );
   assert.ok(JSON.stringify(summary).length <= 5200);
   assert.ok(Buffer.byteLength(body) <= 24576);
-  const code = "z".repeat(24);
   const request = new Request("https://example.org/ask", {
     method: "POST",
     body,
     headers: {
       Origin: "https://2134181285.github.io",
-      Authorization: "Bearer " + code,
+      "CF-Connecting-IP": "192.0.2.1",
       "Content-Type": "application/json",
     },
   });
   const env = {
-    OWNER_CODE: code,
     DEEPSEEK_API_KEY: "mock",
-    QUOTA: { getByName: () => ({ take: () => ({ remaining: 19 }) }) },
+    QUOTA: { getByName: () => ({ take: () => ({ remaining: 9 }) }) },
   };
   const res = await handle(request, env, async () =>
     Response.json({ choices: [{ message: { content: "模拟回复" } }] }),
