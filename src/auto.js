@@ -1,5 +1,5 @@
 import { analyze, mean } from "./engine.js";
-import { numeric } from "./data.js";
+import { numeric, categoryKey } from "./data.js";
 
 const identity =
   /编号|序号|学号|工号|身份证|手机|电话|邮箱|姓名|编码|邮编|地址|(^|[\W_])(id|uuid|index|code|name|phone|email|zip|postcode|no|key)([\W_]|$)|(?:user|student|customer|order|hotel|booking|product|record|row)id$/i;
@@ -24,7 +24,16 @@ const topics = [
 function field(c, d) {
   const { i, title, missing, invalid, nums, number, unique, outliers } = c;
   const n = d.rows.length;
-  const details = { i, title, missing, invalid, unique, outliers, number };
+  const details = {
+    i,
+    title,
+    missing,
+    invalid,
+    unique,
+    outliers,
+    number,
+    merged: c.rawUnique > unique,
+  };
   function role(kind, reason) {
     return { ...details, kind, reason };
   }
@@ -86,7 +95,12 @@ function field(c, d) {
   }
   if (Math.min(...nums) === Math.max(...nums))
     return role("排除", "数值无变化");
-  const priority = target ? 2 : measure.test(name) ? 1 : 0;
+  const priority =
+    target || /总成绩|总分|final.score|total.score/i.test(name)
+      ? 2
+      : measure.test(name)
+        ? 1
+        : 0;
   return {
     ...role("数值", priority ? "候选回归目标" : "候选特征"),
     priority,
@@ -133,30 +147,45 @@ function profiles(result) {
     .sort()
     .map(([label, g]) => [label, g.n, ...g.sums.map((s) => s / g.n)]);
 }
-export function automate(d, progress = () => {}) {
+export function inspectFields(d) {
+  return d.cols.map((c) => {
+    const f = field(c, d);
+    if (f.kind === "分类") {
+      const counts = new Map();
+      for (const row of d.rows) {
+        if (row[c.i] == null) continue;
+        const value = categoryKey(row[c.i]);
+        counts.set(value, (counts.get(value) || 0) + 1);
+      }
+      f.rare = [...counts]
+        .filter(([, n]) => n === 1 && d.rows.length >= 6)
+        .map(([v]) => v);
+      if (f.rare.length) f.reason += " · 有单例类别，请核对";
+    }
+    return f;
+  });
+}
+const config = (id, target, x, k = 3) => ({
+  id,
+  y: target?.i ?? -1,
+  x: x.map((f) => f.i),
+  k,
+  ratio: 0.2,
+  pooled: false,
+  neighbors: 5,
+});
+
+function classInputs(predictors, label) {
+  return predictors.filter(
+    (f) =>
+      !(
+        /及格|合格|pass/i.test(label?.title) &&
+        /分数|考试|exam|mark|成绩|score/i.test(f.title)
+      ),
+  );
+}
+export function plan(d, fields = inspectFields(d)) {
   const n = d.rows.length;
-  progress("检查字段与数据质量");
-  const fields = d.cols.map((c) => field(c, d));
-  const quality = {
-    缺失单元格: 0,
-    类型异常: 0,
-    疑似离群值: 0,
-    重复行:
-      n -
-      new Set(
-        d.rows.map((row) =>
-          JSON.stringify(row.map((v) => (v === null ? null : String(v)))),
-        ),
-      ).size,
-  };
-  for (const f of fields) {
-    quality.缺失单元格 += f.missing;
-    quality.类型异常 += f.invalid;
-    quality.疑似离群值 += f.outliers;
-  }
-  const topic = topics.find(([re]) =>
-    fields.some((f) => re.test(f.title)),
-  )?.[1];
   const cats = fields.filter((f) => f.kind === "分类");
   const nums = fields
     .filter((f) => f.kind === "数值")
@@ -190,19 +219,70 @@ export function automate(d, progress = () => {}) {
     }
     features.push(f);
   }
+
+  const predictors = features.slice(
+    0,
+    Math.max(1, Math.min(8, Math.floor(n / 5) - 1)),
+  );
+  return { fields, y, label, group, row, col, metric, features, predictors };
+}
+export function suggested(p, id) {
+  const { y, label, group, row, col, metric, features, predictors } = p;
+  if (id === "t") return config(id, group, metric ? [metric] : []);
+  if (id === "chi") return config(id, row, col ? [col] : []);
+  if (id === "cluster") return config(id, null, features);
+  if (id === "class") return config(id, label, classInputs(predictors, label));
+  return config(id, y, predictors);
+}
+export function automate(d, progress = () => {}, focus = null) {
+  const n = d.rows.length;
+  progress("检查字段与数据质量");
+  const fields = inspectFields(d);
+  const quality = {
+    缺失单元格: 0,
+    类型异常: 0,
+    疑似离群值: 0,
+    重复行:
+      n -
+      new Set(
+        d.rows.map((row) =>
+          JSON.stringify(row.map((v) => (v === null ? null : String(v)))),
+        ),
+      ).size,
+  };
+  for (const f of fields) {
+    quality.缺失单元格 += f.missing;
+    quality.类型异常 += f.invalid;
+    quality.疑似离群值 += f.outliers;
+  }
+  const topic = topics.find(([re]) =>
+    fields.some((f) => re.test(f.title)),
+  )?.[1];
+  const { y, label, group, row, col, metric, features, predictors } = plan(
+    d,
+    fields,
+  );
   const runs = [],
     skipped = [],
     scores = [];
-  const config = (id, target, x, k = 3) => ({
-    id,
-    y: target?.i ?? -1,
-    x: x.map((f) => f.i),
-    k,
-    ratio: 0.2,
-    pooled: false,
-    neighbors: 5,
-  });
   function attempt(c, why, reason) {
+    if (focus) {
+      if (c.id !== focus.id) return;
+      c = focus;
+      why =
+        "按指定目标与字段运行。" +
+        {
+          t: "Welch 双侧检验。",
+          chi: "Pearson 独立性检验。",
+          ols: "含截距的最小二乘法。",
+          reg: "随机留出 20%，种子 42。",
+          class: "分层留出 20%，标准化后使用 5 近邻，种子 42。",
+        }[c.id];
+      reason =
+        c.id === "class" && n > 5000
+          ? "超过 5,000 行，请在分类模型页运行。"
+          : "";
+    }
     if (reason) {
       skipped.push({ id: c.id, reason });
       return;
@@ -230,22 +310,10 @@ export function automate(d, progress = () => {}) {
     "两个分类字段可用 Pearson 卡方检验探索关联。",
     !col ? "需要两个可重复取值的分类字段。" : "",
   );
-  const predictors = features.slice(
-    0,
-    Math.max(1, Math.min(8, Math.floor(n / 5) - 1)),
-  );
   for (const id of ["ols", "reg", "class"]) {
     const cls = id === "class",
       target = cls ? label : y;
-    const x = cls
-      ? predictors.filter(
-          (f) =>
-            !(
-              /及格|合格|pass/i.test(label?.title) &&
-              /分数|考试|exam|mark/i.test(f.title)
-            ),
-        )
-      : predictors;
+    const x = cls ? classInputs(predictors, label) : predictors;
     const reason = !target
       ? "未识别明确的" + (cls ? "分类" : "数值") + "目标，请手动指定。"
       : !x.length
@@ -266,9 +334,12 @@ export function automate(d, progress = () => {}) {
       reason,
     );
   }
+  if (focus && focus.id !== "cluster")
+    return { fields, topic, quality, runs, skipped, scores, focus };
+  const clusterInputs = focus ? focus.x.map((i) => fields[i]) : features;
   let best;
   const reason =
-    features.length < 2
+    clusterInputs.length < 2
       ? "至少需要两个独立数值特征。"
       : n < 10
         ? "自动分群至少需要 10 条记录。"
@@ -278,7 +349,7 @@ export function automate(d, progress = () => {}) {
   if (!reason) {
     for (let k = 2; k <= 6; k++) {
       progress("比较标准化聚类 · K = " + k + " / 6");
-      const c = config("cluster", null, features, k);
+      const c = config("cluster", null, clusterInputs, k);
       try {
         const result = analyze(d, c);
         if (result.n < 10) throw Error("完整记录不足 10 条。");
@@ -303,5 +374,5 @@ export function automate(d, progress = () => {}) {
           : "请结合实际用途复核分群。"),
     });
   else skipped.push({ id: "cluster", reason: reason || scores[0][2] });
-  return { fields, topic, quality, runs, skipped, scores };
+  return { fields, topic, quality, runs, skipped, scores, focus };
 }

@@ -62,6 +62,13 @@ export const numeric = (v) =>
   !empty(v) &&
   /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(v).trim()) &&
   Number.isFinite(Number(v));
+// Only trim decimal zeros on ordinary, safely represented numeric codes.
+// Preserve leading zeros, long identifiers, scientific notation and the original cells.
+export function categoryKey(v) {
+  const t = String(v);
+  if (!/^-?(?:0|[1-9]\d*)\.\d+$/.test(t) || t.length > 16) return t;
+  return t.replace(/0+$/, "").replace(/\.$/, "");
+}
 export function dataset(raw, name, example = false) {
   let a = raw.filter((r) => r.some((v) => !empty(v)));
   if (a.length < 2) throw Error("请保留首行字段名，并提供至少一行有效数据。");
@@ -85,7 +92,8 @@ export function dataset(raw, name, example = false) {
     seen.add(title);
     const arr = rows.map((r) => r[i]).filter((v) => v !== null),
       nums = arr.filter(numeric).map(Number);
-    const unique = new Set(arr.map(String)).size,
+    const rawUnique = new Set(arr.map(String)).size,
+      unique = new Set(arr.map(categoryKey)).size,
       number = nums.length > 0 && nums.length >= arr.length * 0.8;
     let outliers = 0;
     if (number && nums.length >= 4) {
@@ -105,6 +113,7 @@ export function dataset(raw, name, example = false) {
       title,
       number,
       unique,
+      rawUnique,
       outliers,
       missing: rows.length - arr.length,
       invalid: number ? arr.length - nums.length : 0,

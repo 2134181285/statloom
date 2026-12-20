@@ -7,7 +7,11 @@ self.onmessage = ({ data: d }) => {
       result: d.file
         ? parseFile(d.file, d.name, d.sheet)
         : d.auto
-          ? automate(d.data, (progress) => self.postMessage({ progress }))
+          ? automate(
+              d.data,
+              (progress) => self.postMessage({ progress }),
+              d.focus,
+            )
           : analyze(d.data, d.config),
     });
   } catch (e) {

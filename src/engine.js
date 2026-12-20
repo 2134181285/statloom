@@ -1,6 +1,6 @@
 import js from "jstat";
 import { Matrix, SVD } from "ml-matrix";
-import { numeric, random } from "./data.js";
+import { numeric, random, categoryKey } from "./data.js";
 const j = js.jStat;
 export const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const variance = (a) => {
@@ -407,6 +407,7 @@ function cluster(r, k, names) {
   };
 }
 export function analyze(data, c) {
+  const category = c.literal ? String : categoryKey;
   const { id, x, y } = c,
     cl = id === "cluster",
     cat = ["chi", "t", "class"].includes(id);
@@ -434,8 +435,8 @@ export function analyze(data, c) {
       return;
     }
     r.push({
-      x: v.map(id === "chi" ? String : Number),
-      y: cat ? String(target) : Number(target),
+      x: v.map(id === "chi" ? category : Number),
+      y: cat ? category(target) : Number(target),
       i: i + 1,
     });
   });
