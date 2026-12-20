@@ -1,3 +1,6 @@
+import { Clean, Explore, Warnings } from "./Lab.jsx";
+import { plan, suggested } from "./auto.js";
+import { Brush, Grid3X3, Sigma } from "lucide-react";
 import Assistant, { blankApi } from "./Assistant.jsx";
 import { SmartStart, SmartReport, useSmart, exportReport } from "./Smart.jsx";
 import React, { useState as state, useRef, useEffect } from "react";
@@ -64,8 +67,15 @@ const pages = [
   ],
 ];
 const example = () => dataset(demo(), "电商用户行为.csv", true);
+const extra = [
+  ["clean", "数据清洗", Brush],
+  ["summary", "描述统计", Sigma],
+  ["corr", "相关性热力图", Grid3X3],
+];
 const getPage = (id) =>
-  id === "smart" ? ["smart", "智能分析报告"] : pages.find((a) => a[0] === id);
+  id === "smart"
+    ? ["smart", "智能分析报告"]
+    : [...pages, ...extra].find((a) => a[0] === id);
 const methodTitle = (id) => getPage(id)[1];
 function download(name, matrix) {
   const url = URL.createObjectURL(
@@ -249,7 +259,7 @@ function Preview({ data: d, full }) {
           header={[
             "字段名",
             "识别类型",
-            "唯一值",
+            "唯一值（分组口径）",
             "缺失",
             "类型异常",
             "离群值",
@@ -346,31 +356,6 @@ function Overview({ d, full }) {
     </>
   );
 }
-function defaults(d, id) {
-  const nums = d.cols.filter((c) => c.number).map((c) => c.i),
-    cats = d.cols.filter((c) => c.unique > 1 && c.unique <= 30).map((c) => c.i);
-  const y = d.standard
-    ? ({ t: 1, chi: 1, reg: 6, ols: 6, class: 7 }[id] ?? -1)
-    : id === "cluster"
-      ? -1
-      : id === "t"
-        ? (d.cols.find((c) => c.unique === 2)?.i ?? -1)
-        : id === "chi"
-          ? (cats[0] ?? -1)
-          : id === "class"
-            ? (cats.at(-1) ?? -1)
-            : (nums.at(-1) ?? -1);
-  const x = d.standard
-    ? id === "t"
-      ? [6]
-      : id === "chi"
-        ? [7]
-        : [3, 4, 5]
-    : (id === "chi" ? cats : nums)
-        .filter((i) => i !== y)
-        .slice(0, ["chi", "t"].includes(id) ? 1 : 3);
-  return { id, y, x, k: 3, neighbors: 5, pooled: false, ratio: 0.2 };
-}
 function Predict({ r }) {
   const [inputs, I] = state([]),
     [result, R] = state();
@@ -407,7 +392,15 @@ function Predict({ r }) {
     </section>
   );
 }
-function Analysis({ id, d, res, setRes, config: c, setConfig }) {
+function Analysis({
+  plan: selection,
+  id,
+  d,
+  res,
+  setRes,
+  config: c,
+  setConfig,
+}) {
   const [err, E] = state(""),
     [busy, B] = state(false);
   const mounted = useRef(true);
@@ -514,6 +507,20 @@ function Analysis({ id, d, res, setRes, config: c, setConfig }) {
               </label>
             )}
           </div>
+          <Warnings plan={selection} config={c} />
+          {["t", "chi", "class"].includes(id) &&
+            [c.y, ...(id === "chi" ? c.x : [])].some(
+              (i) => selection.fields[i]?.merged,
+            ) && (
+              <label className="literal">
+                <input
+                  type="checkbox"
+                  checked={!!c.literal}
+                  onChange={(e) => change({ literal: e.target.checked })}
+                />
+                按原始文本区分小数格式
+              </label>
+            )}
           {!simple && (
             <>
               <p>数值特征 · 已选 {c.x.length} 项</p>
@@ -544,7 +551,9 @@ function Analysis({ id, d, res, setRes, config: c, setConfig }) {
               <Play />
               {busy ? "计算中…" : "运行分析"}
             </button>
-            <button onClick={() => change(defaults(d, id))}>重置</button>
+            <button onClick={() => change(suggested(selection, id))}>
+              重置
+            </button>
           </div>
         </fieldset>
         {err && (
@@ -695,8 +704,10 @@ function App() {
   const active = useRef(0);
   const [session, U] = state({}),
     [results, R] = state({});
+  const [original, backup] = state(null);
+  const selection = React.useMemo(() => plan(d), [d]);
   const r = results[id],
-    c = session[id] || defaults(d, id);
+    c = session[id] || suggested(selection, id);
   const [, title, , desc] = getPage(id);
   const smart = useSmart(d, api, job, go, methodTitle);
   const reportPage = id === "smart";
@@ -705,12 +716,13 @@ function App() {
     R((p) => ({ ...p, [config.id]: result }));
     go(config.id);
   }, []);
-  function load(data) {
+  function load(data, clean = false, restore = false) {
+    backup(clean && !restore ? original || d : null);
     smart.cancel(true);
     active.current++;
     D(data);
     V((v) => v + 1);
-    I("home");
+    go(clean ? "clean" : "home");
     M("");
     R({});
     U({});
@@ -769,6 +781,17 @@ function App() {
         <nav>
           {pages.map(([key, label, Icon], i) => (
             <React.Fragment key={key}>
+              {i === 2 &&
+                extra.map(([k, l, Icon]) => (
+                  <button
+                    key={k}
+                    className={k === id ? "active" : ""}
+                    onClick={() => go(k)}
+                  >
+                    <Icon />
+                    {l}
+                  </button>
+                ))}
               {i === 2 && (
                 <button
                   className={reportPage ? "active" : ""}
@@ -806,7 +829,7 @@ function App() {
           <div>
             <span>SL</span>
             <b>
-              个人工作空间<small>Statloom · v1.3</small>
+              个人工作空间<small>Statloom · v2.0</small>
             </b>
           </div>
         </div>
@@ -883,8 +906,25 @@ function App() {
             </div>
           </div>
           {desc && <p className="desc">{desc}</p>}
-          {!desc && !reportPage && (
+          {["home", "data"].includes(id) &&
+            selection.fields.some((f) => f.rare?.length) && (
+              <div className="auditLine">
+                <span>
+                  以下字段包含只出现一次的类别，请核对拼写和编码。
+                  {selection.fields
+                    .filter((f) => f.rare?.length)
+                    .map((f) => f.title)
+                    .join("、")}
+                </span>
+                <button onClick={() => go("clean")}>核对类别</button>
+              </div>
+            )}
+          {["home", "data"].includes(id) && (
             <SmartStart
+              key={version}
+              d={d}
+              plan={selection}
+              go={go}
               smart={smart}
               api={api}
               settings={() => {
@@ -894,7 +934,24 @@ function App() {
               open={() => go("smart")}
             />
           )}
-          {reportPage ? (
+          {id === "clean" ? (
+            <Clean
+              key={version}
+              d={d}
+              original={original}
+              plan={selection}
+              apply={(next, restore) => load(next, true, restore)}
+            />
+          ) : ["summary", "corr"].includes(id) ? (
+            <Explore
+              key={id + version}
+              d={d}
+              plan={selection}
+              mode={id}
+              go={go}
+              download={download}
+            />
+          ) : reportPage ? (
             <SmartReport
               d={d}
               smart={smart}
@@ -905,6 +962,7 @@ function App() {
             />
           ) : desc ? (
             <Analysis
+              plan={selection}
               key={id + version}
               id={id}
               d={d}
@@ -958,6 +1016,9 @@ function App() {
                   解读。问答和解读共用额度，同一公网 IP 每天 10 次、每 60 秒 3
                   次，全站每天 50
                   次，北京时间零点重置。也可先免费生成本地报告，再预览摘要并选择是否发送。导出报告含字段名、图表和统计结果，分享前请检查敏感信息。
+                </p>
+                <p>
+                  在「数据清洗」先预览再确认，随时可恢复本次导入的原表。「描述统计」按列计算四分位数等指标，「相关性热力图」按字段对显示系数和有效数。概览可指定目的、目标和特征，或保持自动推荐。分组默认忽略数字末尾多余的小数零，可在方法页选择原始文本。
                 </p>
                 {pages.slice(2).map(([key, label, , desc]) => (
                   <p key={key}>

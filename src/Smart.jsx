@@ -1,3 +1,5 @@
+import { categoryKey } from "./data.js";
+import { Goals } from "./Lab.jsx";
 import React, { useRef, useState, memo } from "react";
 import {
   Sparkles,
@@ -28,7 +30,7 @@ export function useSmart(d, api, job, go, title) {
           }),
     );
   }
-  async function run(useCloud = false, existing) {
+  async function run(useCloud = false, existing, focus = null) {
     if (task.current) return;
     const controller = new AbortController();
     task.current = controller;
@@ -42,8 +44,10 @@ export function useSmart(d, api, job, go, title) {
     try {
       const report =
         existing ||
-        (await job({ auto: true, data: d }, controller.signal, (progress) =>
-          update({ progress }),
+        (await job(
+          { auto: true, data: d, focus },
+          controller.signal,
+          (progress) => update({ progress }),
         ));
       if (controller.signal.aborted) return;
       if (!report.summary) report.summary = summarize(d, report, title);
@@ -73,18 +77,31 @@ export function useSmart(d, api, job, go, title) {
   return { view, cloud, enable, run, cancel };
 }
 
-export function SmartStart({ smart, api, settings, open }) {
+export function SmartStart({ smart, api, settings, open, d, plan, go }) {
   const { progress, report } = smart.view;
-  if (progress || report)
+  const [goal, setGoal] = useState({ id: "auto" });
+  const [editing, edit] = useState(false);
+  const virtual = ["summary", "corr"].includes(goal.id);
+  const invalid =
+    goal.x &&
+    ((goal.id !== "cluster" && goal.y < 0) ||
+      goal.x.length < (goal.id === "cluster" ? 2 : 1) ||
+      goal.x.length > (goal.id === "cluster" ? 12 : 8));
+  if (progress || (report && !editing))
     return (
       <div className="smartStart panel">
         <h3>
           <ClipboardCheck />
           {progress || "本次智能分析已完成"}
         </h3>
-        <button className="ai" onClick={open}>
-          {progress ? "查看进度" : "查看智能报告"}
-        </button>
+        <div className="actions">
+          {!progress && (
+            <button onClick={() => edit(true)}>更换分析目标</button>
+          )}
+          <button className="ai" onClick={open}>
+            {progress ? "查看进度" : "查看智能报告"}
+          </button>
+        </div>
       </div>
     );
   const custom = api.mode === "custom";
@@ -97,7 +114,20 @@ export function SmartStart({ smart, api, settings, open }) {
           探索这份数据
         </h3>
         <p>自动检查数据质量、选择变量、运行适用方法，生成图表和报告。</p>
-        {(online || custom) && (
+        <Goals
+          plan={plan}
+          d={d}
+          goal={goal}
+          set={(v) => {
+            smart.enable(false);
+            setGoal(v);
+          }}
+          go={go}
+        />
+        {invalid && (
+          <p>请选择目标与输入字段。聚类选 2 至 12 列，其他模型最多 8 列。</p>
+        )}
+        {!virtual && (online || custom) && (
           <div className="cloudChoice">
             {ready ? (
               <label>
@@ -130,13 +160,20 @@ export function SmartStart({ smart, api, settings, open }) {
           <small>离线版仅本地计算，可在 AI 助手中配置自定义接口。</small>
         )}
       </div>
-      <button
-        className="primary"
-        onClick={() => smart.run(!!ready && smart.cloud)}
-      >
-        <Sparkles />
-        AI 一键智能分析
-      </button>
+      {!virtual && (
+        <button
+          disabled={!!invalid}
+          className="primary"
+          onClick={() => {
+            edit(false);
+            smart.run(!!ready && smart.cloud, null, goal.x ? goal : null);
+          }}
+        >
+          <Sparkles />
+          AI 一键智能分析
+        </button>
+      )}
+      {report && <button onClick={open}>查看上次报告</button>}
     </div>
   );
 }
@@ -221,8 +258,9 @@ const LocalReport = memo(function LocalReport({ d, report, title, review }) {
         </div>
         <p>
           各方法仅使用所选列完整且格式有效的记录。重复行与离群值仅作标记，未自动删除。离群值按
-          1.5 倍四分位距识别。优先使用缺失与类型异常较少的特征，聚类最多选 12
-          个，预测最多选 8 个。
+          1.5
+          倍四分位距识别。自动选列优先使用缺失与类型异常较少的特征，聚类最多选
+          12 个，预测最多选 8 个。
         </p>
         <Grid
           head={[
@@ -243,7 +281,7 @@ const LocalReport = memo(function LocalReport({ d, report, title, review }) {
             f.invalid,
             f.outliers,
             f.avg,
-            f.reason,
+            f.reason + (f.merged ? " · 数值类别已统一" : ""),
           ])}
         />
         {!runs.length && numeric && (
@@ -342,7 +380,8 @@ function CategoryCounts({ d, field }) {
   const values = new Map();
   d.rows.forEach((r) => {
     const v = r[field.i];
-    if (v !== null) values.set(String(v), (values.get(String(v)) || 0) + 1);
+    if (v !== null)
+      values.set(categoryKey(v), (values.get(categoryKey(v)) || 0) + 1);
   });
   return <Grid head={["取值", "数量"]} rows={[...values]} />;
 }
@@ -380,9 +419,22 @@ export function SmartReport({ smart, d, api, settings, title, review }) {
               {fmt(d.rows.length)} 条记录 · {d.cols.length} 个字段 ·{" "}
               {report.runs.length} 项分析
             </h2>
+            {report.focus && (
+              <p>
+                指定方法 · {title(report.focus.id)}　
+                {report.focus.y >= 0 && d.cols[report.focus.y].title}
+              </p>
+            )}
+            {d.steps?.length > 0 && <p>清洗记录　{d.steps.join(" → ")}</p>}
+            {report.fields.filter((f) => f.priority).length > 1 &&
+              !report.focus && (
+                <p>
+                  发现多个候选数值目标。已避免把其他候选目标直接作为特征。请回到概览选择「更换分析目标」，按业务含义指定输入列。
+                </p>
+              )}
             {!report.runs.length && (
               <p>
-                这份表暂不适合自动建模。请先看字段统计与跳过原因，再补充数据或手动指定变量。
+                这份表暂不适合自动建模。请查看未运行原因，回到概览选择「更换分析目标」，或进入方法页手动指定字段。
               </p>
             )}
             {report.runs.map(({ c, result: r }) => {

@@ -1227,3 +1227,173 @@ pre {
     height: auto !important;
   }
 }
+.lab {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.lab .row,
+.goalRow,
+.lab .actions,
+.smartStart .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.goalRow {
+  align-items: flex-end;
+  gap: 12px;
+}
+.goalRow label {
+  flex: 1 1 152px;
+  max-width: 295px;
+  gap: 4px;
+}
+.goalRow label:first-child {
+  flex-basis: 238px;
+}
+.goalForm {
+  margin: 12px 0;
+}
+.goalForm .chips button,
+.lab .chips button {
+  height: auto;
+  min-height: 32px;
+  max-width: 210px;
+}
+.lab .chips,
+.goalForm .chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.goalForm .chips {
+  margin-top: 12px;
+}
+.literal {
+  display: flex;
+  align-items: center;
+  margin: 10px 0;
+}
+.literal input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+}
+.lab .fields {
+  margin: 0;
+}
+.lab .warn,
+.goalForm .warn {
+  margin-top: 6px;
+}
+.heatTable {
+  max-height: 560px;
+}
+.heatTable th {
+  background: #f6f6fc;
+  color: #414862;
+  white-space: normal;
+  min-width: 90px;
+  max-width: 180px;
+  overflow-wrap: anywhere;
+  z-index: 1;
+}
+.heatTable th:first-child {
+  position: sticky;
+  left: 0;
+  top: auto;
+  z-index: 2;
+}
+.heatTable thead th:first-child {
+  top: 0;
+  z-index: 3;
+}
+.heatTable td {
+  padding: 2px;
+  border: none;
+}
+.heatTable button {
+  width: 100%;
+  border: 0;
+  height: 50px;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.heatTable button[aria-pressed="true"] {
+  outline: 2px solid #232054;
+  outline-offset: -3px;
+}
+.heatKey {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: #49536d;
+}
+.heatKey span {
+  width: 170px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    hsl(18 60% 40%),
+    #fafafa,
+    hsl(248 60% 40%)
+  );
+}
+nav small {
+  margin-top: 16px;
+}
+aside button {
+  height: 38px;
+}
+@media (max-width: 600px) {
+  .goalRow label,
+  .goalRow label:first-child {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .lab .row h3 {
+    width: 100%;
+  }
+}
+.auditLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  background: #fff6e3;
+  border-radius: 12px;
+  color: #794515;
+  overflow-wrap: anywhere;
+}
+.mobileTip {
+  display: none;
+}
+@media (max-width: 600px) {
+  .mobileTip {
+    display: block;
+  }
+  .heatTable td button {
+    padding: 0 3px;
+    font-size: 12px;
+    height: 42px;
+  }
+  .heatTable th {
+    min-width: 53px;
+    padding: 7px 4px;
+    font-size: 11px;
+  }
+  .heatTable th:first-child {
+    min-width: 59px;
+  }
+  .auditLine {
+    flex-wrap: wrap;
+  }
+}
